@@ -28,7 +28,7 @@ export function emptyState() {
     lessonStats: {},
     checkpoints: {},
     placement: null,
-    settings: { theme: 'system', explain: 'both' },
+    settings: { theme: 'system', explain: 'both', study: 'read' },
   };
 }
 
@@ -90,6 +90,7 @@ export function sanitize(raw) {
       explain: ['both', 'english', 'taglish'].includes(settings.explain)
         ? settings.explain
         : 'both',
+      study: ['read', 'practice'].includes(settings.study) ? settings.study : 'read',
     },
   };
 }

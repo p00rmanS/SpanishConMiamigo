@@ -8,6 +8,10 @@ const THEMES = [
   ['light', 'Light'],
   ['dark', 'Dark'],
 ];
+const STUDY = [
+  ['read', 'Read and review'],
+  ['practice', 'Read + practice quiz'],
+];
 const EXPLAIN = [
   ['both', 'English + Taglish'],
   ['english', 'English only'],
@@ -73,6 +77,12 @@ export function SettingsDialog({ open, onClose }) {
         options={THEMES}
         value={settings.theme}
         onChange={(v) => store.setSetting('theme', v)}
+      />
+      <Segmented
+        legend="Study style"
+        options={STUDY}
+        value={settings.study}
+        onChange={(v) => store.setSetting('study', v)}
       />
       <Segmented
         legend="Lesson explanations"
