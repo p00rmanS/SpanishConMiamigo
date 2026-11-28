@@ -189,6 +189,42 @@ function LearnStep({ lesson, mode }) {
   );
 }
 
+// Read mode: the practice answers are shown, not asked, so a learner can skim and review.
+function QuickReview({ lesson }) {
+  return (
+    <section className="lp-block quick-review" aria-label="Quick review">
+      <h2>Quick review</h2>
+      <div className="tip-card">
+        <p className="label">Check yourself</p>
+        <p>
+          <strong>{lesson.prompt}</strong>
+        </p>
+        <p>
+          Answer: <strong lang="es">{lesson.answer}</strong>
+        </p>
+        <p className="muted">{lesson.reason}</p>
+      </div>
+      <div className="tip-card">
+        <p className="label">Say or write it</p>
+        <p>{lesson.writing}</p>
+        <p>
+          Model answer: <strong lang="es">{lesson.reply}</strong>
+        </p>
+      </div>
+      {lesson.recap?.length > 0 && (
+        <>
+          <h3>Remember</h3>
+          <ul className="recap">
+            {lesson.recap.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
 function Feedback({ result, children }) {
   if (!result) return null;
   return (
@@ -206,6 +242,7 @@ export function LessonPlayer({ id, review }) {
   const progress = useProgress();
   const where = lesson && levelOf(id);
   const [step, setStep] = useState(review ? 1 : 0);
+  const [practice, setPractice] = useState(false);
   const [choice, setChoice] = useState('');
   const [written, setWritten] = useState('');
   const [result, setResult] = useState(null);
@@ -237,7 +274,7 @@ export function LessonPlayer({ id, review }) {
     if (step !== 1 || !lesson) return undefined;
     const onKey = (e) => {
       const index = Number(e.key) - 1;
-      if (index >= 0 && index < lesson.choices.length && !result?.correct) {
+      if (index >= 0 && index < lesson.choices.length && !result) {
         setChoice(lesson.choices[index]);
         setResult(null);
       }
@@ -261,6 +298,7 @@ export function LessonPlayer({ id, review }) {
   const near = neighbours(course, id);
   const exitPath = '/course/' + course.id;
   const mode = progress.settings.explain;
+  const reading = step === 0 && progress.settings.study !== 'practice' && !practice;
 
   function missed(kind, input, answer) {
     store.recordMistake(id, { input, answer, reason: lesson.reason });
@@ -323,6 +361,11 @@ export function LessonPlayer({ id, review }) {
     }
   }
 
+  function markRead() {
+    store.completeLesson(id, { firstTry: 0, review });
+    navigate(near.next ? '/lesson/' + near.next.id : exitPath);
+  }
+
   const firstTries = Object.values(credit.current).filter(Boolean).length;
 
   function finish() {
@@ -376,6 +419,7 @@ export function LessonPlayer({ id, review }) {
               </h1>
               <p className="lead">{lesson.subtitle}</p>
               <LearnStep lesson={lesson} mode={mode} />
+              {reading && <QuickReview lesson={lesson} />}
             </>
           )}
 
@@ -391,11 +435,12 @@ export function LessonPlayer({ id, review }) {
                     type="button"
                     role="radio"
                     aria-checked={choice === c}
-                    disabled={result?.correct}
+                    disabled={!!result}
                     className={
                       'option' +
                       (choice === c ? ' selected' : '') +
-                      (result && choice === c ? (result.correct ? ' right' : ' wrong') : '')
+                      (result && choice === c ? (result.correct ? ' right' : ' wrong') : '') +
+                      (result && !result.correct && c === lesson.answer ? ' right' : '')
                     }
                     onClick={() => {
                       setChoice(c);
@@ -431,7 +476,7 @@ export function LessonPlayer({ id, review }) {
                     key={index}
                     type="button"
                     className="word"
-                    disabled={result?.correct}
+                    disabled={!!result}
                     onClick={() => {
                       setBuilt((b) => b.filter((i) => i !== index));
                       setResult(null);
@@ -447,7 +492,7 @@ export function LessonPlayer({ id, review }) {
                     key={index}
                     type="button"
                     className="word"
-                    disabled={built.includes(index) || result?.correct}
+                    disabled={built.includes(index) || !!result}
                     onClick={() => {
                       setBuilt((b) => [...b, index]);
                       setResult(null);
@@ -460,7 +505,7 @@ export function LessonPlayer({ id, review }) {
               <button
                 type="button"
                 className="text-button"
-                disabled={result?.correct}
+                disabled={!!result}
                 onClick={() => {
                   setBuilt([]);
                   setResult(null);
@@ -484,7 +529,7 @@ export function LessonPlayer({ id, review }) {
                 lang="es"
                 rows={3}
                 value={written}
-                disabled={result?.correct}
+                disabled={!!result}
                 onChange={(e) => {
                   setWritten(e.target.value);
                   setResult(null);
@@ -497,7 +542,7 @@ export function LessonPlayer({ id, review }) {
                     key={c}
                     type="button"
                     aria-label={'Insert ' + c}
-                    disabled={result?.correct}
+                    disabled={!!result}
                     onClick={() => setWritten((w) => w + c)}
                   >
                     {c}
@@ -531,11 +576,12 @@ export function LessonPlayer({ id, review }) {
                     type="button"
                     role="radio"
                     aria-checked={heard === o}
-                    disabled={result?.correct}
+                    disabled={!!result}
                     className={
                       'option' +
                       (heard === o ? ' selected' : '') +
-                      (result && heard === o ? (result.correct ? ' right' : ' wrong') : '')
+                      (result && heard === o ? (result.correct ? ' right' : ' wrong') : '') +
+                      (result && !result.correct && o === exercises.listen.answer ? ' right' : '')
                     }
                     onClick={() => {
                       setHeard(o);
@@ -632,7 +678,14 @@ export function LessonPlayer({ id, review }) {
           {step === 2 && result && (
             <Feedback result={result}>
               <strong>{result.correct ? 'Perfect!' : 'Not quite yet.'}</strong>
-              {!result.correct && <p>Reorder the words and try again.</p>}
+              {!result.correct && (
+                <>
+                  <p>
+                    Answer: <span lang="es">{lesson.reply}</span>
+                  </p>
+                  <p>{lesson.key}</p>
+                </>
+              )}
             </Feedback>
           )}
           {step === 4 && result && (
@@ -640,7 +693,7 @@ export function LessonPlayer({ id, review }) {
               <strong>{result.correct ? 'You heard it!' : 'Not quite.'}</strong>
               {!result.correct && (
                 <p>
-                  It was: <span lang="es">{exercises.listen.answer}</span>
+                  It was: <span lang="es">{exercises.listen.answer}</span> ({lesson.meaning})
                 </p>
               )}
             </Feedback>
@@ -653,12 +706,41 @@ export function LessonPlayer({ id, review }) {
                   Meaning is right. Keep the accents: <span lang="es">{lesson.reply}</span>
                 </p>
               )}
-              {!result.correct && <p>Check the pattern, then try again.</p>}
+              {!result.correct && (
+                <>
+                  <p>
+                    Answer: <span lang="es">{lesson.reply}</span>
+                  </p>
+                  <p>{lesson.key}</p>
+                </>
+              )}
             </Feedback>
           )}
 
           <div className="foot-actions">
-            {step === 0 && (
+            {step === 0 && reading && (
+              <>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => {
+                    setPractice(true);
+                    advance(1);
+                  }}
+                >
+                  Practice this lesson
+                </button>
+                {near.next && (
+                  <a className="text-button" href={href('/lesson/' + near.next.id)}>
+                    Skip to next
+                  </a>
+                )}
+                <button type="button" className="primary" onClick={markRead}>
+                  Mark as read{near.next ? ' · next' : ''} <ArrowRight aria-hidden="true" />
+                </button>
+              </>
+            )}
+            {step === 0 && !reading && (
               <>
                 <span className="muted small">About {MINUTES_PER_LESSON} minutes</span>
                 <button type="button" className="primary" onClick={() => advance(1)}>
@@ -666,70 +748,34 @@ export function LessonPlayer({ id, review }) {
                 </button>
               </>
             )}
-            {step === 1 &&
-              (result?.correct ? (
-                <button type="button" className="primary" onClick={() => advance(2)}>
-                  Continue <ArrowRight aria-hidden="true" />
-                </button>
-              ) : (
-                <button type="button" className="primary" disabled={!choice} onClick={checkChoice}>
-                  {result ? 'Check again' : 'Check'}
-                </button>
-              ))}
-            {step === 2 &&
-              (result?.correct ? (
-                <button type="button" className="primary" onClick={() => advance(3)}>
-                  Continue <ArrowRight aria-hidden="true" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={builtWords.length === 0}
-                  onClick={checkBuild}
-                >
-                  {result ? 'Check again' : 'Check'}
-                </button>
-              ))}
-            {step === 4 &&
-              (result?.correct ? (
-                <button type="button" className="primary" onClick={() => advance(5)}>
-                  Continue <ArrowRight aria-hidden="true" />
-                </button>
-              ) : (
-                <button type="button" className="primary" disabled={!heard} onClick={checkListen}>
-                  {result ? 'Check again' : 'Check'}
-                </button>
-              ))}
-            {step === 3 &&
-              (result?.correct ? (
-                <button type="button" className="primary" onClick={() => advance(4)}>
-                  Continue <ArrowRight aria-hidden="true" />
-                </button>
-              ) : (
-                <>
-                  {result && (
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => {
-                        setWritten(lesson.reply);
-                        advance(4);
-                      }}
-                    >
-                      Show answer and continue
-                    </button>
-                  )}
+            {step >= 1 && step <= 4 && (
+              <>
+                {result && !result.correct && (
+                  <button type="button" className="text-button" onClick={() => setResult(null)}>
+                    Try again
+                  </button>
+                )}
+                {result ? (
+                  <button type="button" className="primary" onClick={() => advance(step + 1)}>
+                    Continue <ArrowRight aria-hidden="true" />
+                  </button>
+                ) : (
                   <button
                     type="button"
                     className="primary"
-                    disabled={!written.trim()}
-                    onClick={checkWriting}
+                    disabled={
+                      (step === 1 && !choice) ||
+                      (step === 2 && builtWords.length === 0) ||
+                      (step === 3 && !written.trim()) ||
+                      (step === 4 && !heard)
+                    }
+                    onClick={[null, checkChoice, checkBuild, checkWriting, checkListen][step]}
                   >
-                    {result ? 'Check again' : 'Check'}
+                    Check
                   </button>
-                </>
-              ))}
+                )}
+              </>
+            )}
             {step === 5 && (
               <button type="button" className="primary" onClick={finish}>
                 I practiced · finish lesson <Check aria-hidden="true" />
